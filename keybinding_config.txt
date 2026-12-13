@@ -1,6 +1,6 @@
 [keys.normal.m]
 f = ':sh hxyz picker "%{buffer_name}"' # Open/show the right floating Yazi picker
-t = ':sh hxyz terminal' # Open/show the bottom floating terminal
+t = ':sh hxyz terminal "%{current_working_directory}"' # Open/show the bottom floating terminal
 g = ':sh hxyz git'
 o = ':sh hxyz vibe "%{buffer_name}" %{cursor_line}' # Open/show Copilot CLI in a floating pane
 T = ':sh hxyz newtab' # Create a new Zellij tab in the current directory

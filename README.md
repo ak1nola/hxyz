@@ -18,7 +18,7 @@ HXYZ is a shell script that integrates three powerful terminal tools - creating 
 - **Multi-Repo Sessions**: Work on multiple repositories in one Zellij session, each in its own zellij tab
 - **Per-Tab Layouts**: Each tab has independent picker, editor, terminal, and floating panes for lazygit and yazi
 - **Quick File Picker**: Open/show Yazi with `m f` in a right-aligned float (30% width, full height). `q` closes a focused yazi pane
-- **Floating Terminal**: Open/show a bottom-aligned terminal with `m t` (full width, 30% height). There's no close shortcut. This pane stays open in the background until it's manually closed
+- **Floating Terminal**: Open/show a bottom-aligned terminal with `m t` (full width, 30% height). A new terminal starts in the editor's current directory. Existing terminals retain their directory and stay open until manually closed
 - **Editor Startup**: Running `hxyz` or `hz` launches `ms`, or `hx` if `ms` is unavailable
 - **Seamless Navigation**: Browse files in Yazi and open selections directly in the originating editor
 - **Session Management**: Auto-creates named Zellij sessions for organization
@@ -107,6 +107,7 @@ hxyz --help
 hxyz -s zellij_session_name
 hxyz newtab ~/path/to/repository
 hxyz terminal
+hxyz terminal ~/path/to/repository
 hxyz git
 hxyz vibe
 ```
@@ -141,6 +142,9 @@ uninstallation.
 | Terminal (`terminal`) | x=0%, y=70% | 100% | 30% |
 | LazyGit | Centered | 90% | 90% |
 | Copilot | Centered | 80% | 80% |
+
+Terminal tracing is disabled by default. Set `HXYZ_TERMINAL_LOGGING=true` to
+write terminal command traces to `~/.cache/hxyz.log`.
 
 Picker and terminal commands look for a matching non-plugin floating pane in the
 current tab. If present, they show the floating layer and focus that pane; if

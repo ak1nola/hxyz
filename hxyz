@@ -13,7 +13,7 @@ readonly PICKER_WIDTH="30%"
 readonly TERMINAL_HEIGHT="30%"
 readonly LAZYGIT_WIDTH="90%"
 readonly LAZYGIT_HEIGHT="90%"
-readonly VIBE_WIDTH="80%"
+readonly VIBE_WIDTH="70%"
 readonly VIBE_HEIGHT="80%"
 
 # Key codes for editor commands
@@ -30,7 +30,7 @@ Options:
 
 Commands:
   picker [path]         Open/show a right-side floating Yazi pane (30% width).
-  terminal              Open/show a bottom floating terminal (30% height).
+  terminal [path]       Open/show a bottom floating terminal (30% height).
   newtab [path]         Create a new tab for a different repository/directory.
   git                   Open LazyGit in a floating Zellij pane (per-tab).
   vibe [file] [line]    Open Copilot CLI in a floating Zellij pane (per-tab).
@@ -127,15 +127,28 @@ focus_pane_if_needed() {
   pane_id="$(normalize_pane_id "$1")"
   
   local focused_id
-  # Zellij tracks focus in both layers; a focused float takes precedence.
+  # Each tab and layer retains focus; only the target tab's visible layer matters.
   focused_id="$(zellij action list-panes --json --all \
-    | jq -r '[.[] | select(.is_focused == true)] | sort_by(.is_floating) | last |
+    | jq -r --argjson pane_id "$pane_id" '
+        (first(.[] | select(.id == $pane_id and .is_plugin == false)) | .tab_id) as $tab_id |
+        [.[] | select(.tab_id == $tab_id and .is_focused == true)] |
+        sort_by(.is_floating) | last |
         if . == null then empty
         elif .is_plugin then "plugin_\(.id)"
         else .id | tostring end')"
 
   if [[ "$focused_id" != "$pane_id" ]]; then
-    zellij action focus-pane-id "terminal_${pane_id}"
+    local output status
+    if output="$(zellij action focus-pane-id "terminal_${pane_id}" 2>&1)"; then
+      return 0
+    else
+      status=$?
+    fi
+    if [[ "$status" -eq 2 && "$output" == *" is already focused" ]]; then
+      return 0
+    fi
+    [[ -z "$output" ]] || printf '%s\n' "$output" >&2
+    return "$status"
   fi
 }
 
@@ -176,6 +189,32 @@ find_tab_float() {
   zellij action list-panes --json --all \
     | jq -r --argjson tab_id "$tab_id" --arg name "$pane_name" \
         'first(.[] | select(.tab_id == $tab_id and .is_plugin == false and .is_floating == true and .title == $name) | "terminal_\(.id)") // empty'
+}
+
+enable_terminal_logging() {
+  if [[ "${HXYZ_TERMINAL_LOGGING:-false}" != "true" ]]; then
+    return 0
+  fi
+
+  local log_file="${HOME}/.cache/hxyz.log"
+  local log_dir="${HOME}/.cache"
+
+  if ! mkdir -p -- "$log_dir"; then
+    printf 'Warning: Could not create terminal log directory: %s\n' "$log_dir" >&2
+    return 0
+  fi
+
+  if ! exec 9>>"$log_file"; then
+    printf 'Warning: Could not append to terminal log: %s\n' "$log_file" >&2
+    return 0
+  fi
+
+  printf '[hxyz] invocation: ' >&9
+  printf '%q ' "$script_path" "$@" >&9
+  printf '\n' >&9
+  BASH_XTRACEFD=9
+  PS4='+ hxyz:${LINENO}: '
+  set -x
 }
 
 open_picker() {
@@ -264,6 +303,9 @@ open_terminal() {
     return
   fi
 
+  local cwd="${1:-$PWD}"
+  [[ -d "$cwd" ]] || fail "Directory does not exist: $cwd"
+
   # Percentage y coordinates omit the viewport offset and can leave a bottom gap.
   local terminal_y
   terminal_y="$(zellij action list-panes --json --all \
@@ -273,13 +315,20 @@ open_terminal() {
          (map(.pane_y + .pane_rows) | max) as $bottom |
          $bottom - ([1, ((($bottom - $top) * $height / 100) | floor)] | max)')"
 
+  if [[ "${BASH_XTRACEFD:-}" == 9 ]]; then
+    printf 'zellij action new-pane --tab-id %q --floating --x 0%% --y %q --width 100%% --height %q --cwd %q --name terminal -- %q\n' \
+      "$tab_id" "$terminal_y" "$TERMINAL_HEIGHT" "$cwd" "$SHELL" >&9
+  fi
+
   local terminal_id
+    
   terminal_id="$(zellij action new-pane \
     --tab-id "$tab_id" \
     --floating --x 0% --y "$terminal_y" \
     --width 100% \
     --height "$TERMINAL_HEIGHT" \
-    --name terminal)"
+    --cwd "$cwd" \
+    --name terminal -- $SHELL)"
 
   show_floating_pane "$terminal_id"
 }
@@ -305,7 +354,7 @@ open_vibe() {
 
   if [[ -z "$vibe_pane_num" ]]; then
     # No vibe pane exists for this tab — create one
-    vibe_pane_num="$(zellij run --tab-id "$tab_id" -f -x 10% -y 10% --width "$VIBE_WIDTH" --height "$VIBE_HEIGHT" --name "$pane_name" -- copilot)"
+    vibe_pane_num="$(zellij run --tab-id "$tab_id" -f -x 27% -y 10% --width "$VIBE_WIDTH" --height "$VIBE_HEIGHT" --name "$pane_name" -- copilot)"
     show_floating_pane "$vibe_pane_num"
     return
   fi
@@ -371,7 +420,9 @@ main() {
       open_picker "${1:-}"
       ;;
     terminal)
-      open_terminal
+      enable_terminal_logging "$@"
+      shift
+      open_terminal "${1:-}"
       ;;
     newtab)
       shift
